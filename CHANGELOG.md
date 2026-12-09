@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.3.2] - Unreleased
+
+Found by the review of 2026-12-09, each with a test built from its
+reproduction.
+
+### Fixed
+
+- `RemapLabels` / `MaskLabels` raise a `ValueError` naming the dtype when no
+  integer type holds the labels and the target values (uint64 with -1),
+  instead of returning float64 with ids rounded above 2**53.
+- `VoxelToCoords` raises a `ValueError` giving the number of points whose
+  position is not finite or does not fit an int32 index, instead of writing
+  INT32_MIN.
+- `VoxelDownsample` indexes voxels in int64 (and raises past 2**62 cells), so
+  distant points with a small voxel_size no longer merge.
+- `Se3Interp` returns the float dtype of its inputs (float32 poses stay
+  float32 between events as on exact frames); integer inputs stay float64.
+- `Resize` keeps the channel axis of an (H, W, 1) image, so Resize -> ToFloat
+  -> ToCHW works on depth and masks.
+- `Normalize` raises a `ValueError` on input that is not (H, W, 3) (a CHW
+  image, a 2-D array) and says to apply it before `ToCHW`.
+- `StackByPose` raises a `ValueError` naming the window sample and channel
+  that is missing (and pointing to `synchronize()`) instead of a bare
+  `KeyError`.
+- `TransformPoints` and `VoxelDownsample` (all reductions, empty result
+  included) keep a float32/float16 input dtype instead of returning float64;
+  integer clouds still come out float64.
+- `to_torch_collate` raises a `ValueError` naming the differing channels when
+  samples of a batch do not carry the same ones, instead of dropping a channel
+  or raising a bare `KeyError`.
+
 ## [0.3.1] - 2026-11-10
 
 A code review of 0.3.0. The geometry was checked against scipy and is right
