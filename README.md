@@ -116,11 +116,13 @@ Transforms are registered on a dataset channel and applied lazily on every `__ge
 from apairo.dataset.rellis import Rellis3DDataset
 from apairo_transform import RangeFilter, RandomSubsample, ChannelSelect
 
-ds = Rellis3DDataset("/data/RELLIS/00000", keys=["lidar"])
+# The dataset root: the folder that contains Rellis-3D/, not a sequence folder.
+ds = Rellis3DDataset("/data/RELLIS", keys=["lidar"])
+# one sequence only: ds = ds.filter_sequences(["00000"])
 
-ds = ds.transform("lidar", RangeFilter(max=50.0))
-ds = ds.transform("lidar", RandomSubsample(8192))
-ds = ds.transform("lidar", ChannelSelect([0, 1, 2]))   # xyz only
+ds = ds.transform("lidar", RangeFilter(max=50.0), in_place=False)
+ds = ds.transform("lidar", RandomSubsample(8192), in_place=False)
+ds = ds.transform("lidar", ChannelSelect([0, 1, 2]), in_place=False)   # xyz only
 
 sample = ds[0]
 # sample.data["lidar"] -> np.ndarray (N, 3), N ≤ 8192, range < 50 m
@@ -144,7 +146,7 @@ clean_lidar = Compose([
     ChannelSelect([0, 1, 2]),
 ])
 
-ds = ds.transform("lidar", clean_lidar)
+ds = ds.transform("lidar", clean_lidar, in_place=False)
 points = clean_lidar(raw_points)        # the same operation, outside a dataset
 ```
 
@@ -158,7 +160,7 @@ from apairo_transform import (
     RandomScale, GaussianNoise, RandomPointDrop,
 )
 
-ds = Rellis3DDataset("/data/RELLIS/00000", keys=["lidar"])
+ds = Rellis3DDataset("/data/RELLIS", keys=["lidar"])
 
 ds = ds.transform("lidar", Compose([
     RangeFilter(max=50.0),
@@ -167,8 +169,15 @@ ds = ds.transform("lidar", Compose([
     RandomScale(range=(0.95, 1.05)),
     GaussianNoise(sigma=0.01),
     RandomPointDrop(p=0.05),
-]))
+]), in_place=False)
 ```
+
+Without a `seed` each transform draws fresh entropy.  When you do pass seeds
+for reproducibility, give each transform its own: two transforms built with the
+same seed draw the same numbers, so their effects are tied (for example the
+flip would happen exactly when the rotation angle is negative).
+`np.random.SeedSequence(seed).generate_state(n)` derives `n` distinct seeds
+from one.
 
 ### Points with per-point labels
 
@@ -188,7 +197,7 @@ def keep_in_range(sample):
     sample.data["labels"] = sample.data["labels"][keep]
     return sample
 
-ds = ds.transform(keep_in_range)
+ds = ds.transform(keep_in_range, in_place=False)
 ```
 
 `examples/compose.py` does this with a subsample as well.
@@ -211,16 +220,18 @@ ds = ds.window(size=5, reduce=StackByPose(output="lidar_acc"))
 from apairo.dataset.rellis import Rellis3DDataset
 from apairo_transform import RemapLabels, MaskLabels
 
-ds = Rellis3DDataset("/data/RELLIS/00000", keys=["labels"])
+ds = Rellis3DDataset("/data/RELLIS", keys=["labels"])
 
-# Collapse 35 Rellis classes to 4 coarse categories
-COARSE = {1: 0, 3: 0, 10: 0, 23: 0,   # ground
-          4: 1, 7: 1, 19: 1,            # vegetation
-          8: 2, 12: 2, 15: 2, 18: 2,   # obstacle
-          9: 3}                          # sky
+# Collapse the Rellis-3D classes (22 ids in the official ontology) to 4
+# coarse categories; ids not listed become 255 (here: void)
+COARSE = {1: 1, 3: 1, 10: 1, 23: 1, 31: 1, 33: 1,         # ground: dirt, grass, asphalt, concrete, puddle, mud
+          4: 2, 19: 2,                                      # vegetation: tree, bush
+          5: 3, 6: 3, 8: 3, 9: 3, 12: 3, 15: 3, 17: 3,
+          18: 3, 27: 3, 34: 3,                              # obstacle: pole, water, vehicle, object, building, ...
+          7: 4}                                             # sky
 
-ds = ds.transform("labels", RemapLabels(COARSE, default=255))
-ds = ds.transform("labels", MaskLabels(keep={0, 1, 2, 3}, ignore_value=255))
+ds = ds.transform("labels", RemapLabels(COARSE, default=255), in_place=False)
+ds = ds.transform("labels", MaskLabels(keep={1, 2, 3, 4}, ignore_value=255), in_place=False)
 ```
 
 ### Pose conversion
@@ -229,11 +240,11 @@ ds = ds.transform("labels", MaskLabels(keep={0, 1, 2, 3}, ignore_value=255))
 from apairo.dataset.rellis import Rellis3DDataset
 from apairo_transform import PoseTo4x4, InvertPose
 
-ds = Rellis3DDataset("/data/RELLIS/00000", keys=["poses"])
+ds = Rellis3DDataset("/data/RELLIS", keys=["poses"])
 
 # poses channel: (3, 4) → pad to (4, 4) and invert
-ds = ds.transform("poses", PoseTo4x4())
-ds = ds.transform("poses", InvertPose())
+ds = ds.transform("poses", PoseTo4x4(), in_place=False)
+ds = ds.transform("poses", InvertPose(), in_place=False)
 ```
 
 ### Voxel downsampling at access time
@@ -243,7 +254,7 @@ Unlike `VoxelisePointCloud` in apairo-preprocess (which saves to disk once), `Vo
 ```python
 from apairo_transform import VoxelDownsample
 
-ds = ds.transform("lidar", VoxelDownsample(voxel_size=0.1, max_range=50.0))
+ds = ds.transform("lidar", VoxelDownsample(voxel_size=0.1, max_range=50.0), in_place=False)
 ```
 
 ---
