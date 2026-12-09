@@ -37,6 +37,13 @@ reproduction.
   channel covers the anchor only; use `output="lidar_acc"` to keep `lidar` and
   `labels` aligned (docstring and README).
 
+### From running on public datasets (2026-12-09)
+
+- Se3Interp now refuses zero-norm and non-finite quaternions with an explicit
+  error instead of returning a garbage pose.
+- Se3Interp shape error now names the accepted forms and says to select the
+  pose columns.
+
 ## [0.3.1] - 2026-11-10
 
 A code review of 0.3.0. The geometry was checked against scipy and is right
