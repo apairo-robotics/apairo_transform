@@ -80,7 +80,8 @@ class Se3Interp(Interpolator):
 
         raise ValueError(
             f"Se3Interp expects shape (7,) [tx ty tz qx qy qz qw] or (4, 4), "
-            f"got {v0.shape}"
+            f"got {v0.shape}; select or reshape the pose columns first "
+            f"(e.g. a GNSS row of 11 values is not a pose)"
         )
 
     def __repr__(self) -> str:
@@ -92,10 +93,10 @@ class Se3Interp(Interpolator):
 def _slerp(q0: np.ndarray, q1: np.ndarray, a: float) -> np.ndarray:
     """Shortest-path spherical interpolation between two unit quaternions."""
     n0, n1 = float(np.linalg.norm(q0)), float(np.linalg.norm(q1))
-    if not (n0 > 0 and n1 > 0):
+    if not (np.isfinite(n0) and np.isfinite(n1) and n0 > 0 and n1 > 0):
         raise ValueError(
-            f"Cannot interpolate a quaternion of norm {min(n0, n1)}: not a "
-            f"rotation (an uninitialised pose?)."
+            f"Cannot interpolate a quaternion of norm {n0 if not (np.isfinite(n0) and n0 > 0) else n1}: "
+            f"not a rotation (zero or non-finite, an uninitialised pose?)."
         )
     q0 = q0 / n0
     q1 = q1 / n1

@@ -142,3 +142,18 @@ class TestSynchronizeIntegration:
         # exact ticks return the stored poses untouched
         np.testing.assert_allclose(view[0].data["pose"][3:], quat_z(0.0))
         np.testing.assert_allclose(view[2].data["pose"][:3], [2.0, 0.0, 0.0])
+
+
+@pytest.mark.parametrize("bad", [[0, 0, 0, 0], [np.nan] * 4, [np.inf, 0, 0, 1]])
+def test_se3_refuses_degenerate_quaternion(bad):
+    """Friction F-41, cas concrets 2026-12-09."""
+    good = np.array([0, 0, 0, 0, 0, 0, 1.0])
+    pose = np.array([1.0, 2, 3, *bad])
+    with pytest.raises(ValueError, match="zero or non-finite"):
+        Se3Interp()(0.5, 0.0, good, 1.0, pose)
+
+
+def test_se3_wrong_shape_message_names_forms():
+    """Friction F-45, cas concrets 2026-12-09."""
+    with pytest.raises(ValueError, match=r"\(7,\).*\(4, 4\).*11"):
+        Se3Interp()(0.5, 0.0, np.zeros(11), 1.0, np.zeros(11))
