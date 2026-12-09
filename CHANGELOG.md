@@ -31,6 +31,12 @@ reproduction.
   samples of a batch do not carry the same ones, instead of dropping a channel
   or raising a bare `KeyError`.
 
+### Documentation
+
+- `StackByPose` puts the anchor's points first, and a per-point `labels`
+  channel covers the anchor only; use `output="lidar_acc"` to keep `lidar` and
+  `labels` aligned (docstring and README).
+
 ## [0.3.1] - 2026-11-10
 
 A code review of 0.3.0. The geometry was checked against scipy and is right
