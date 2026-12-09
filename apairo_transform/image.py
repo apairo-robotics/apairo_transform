@@ -77,6 +77,8 @@ class Resize:
             ) from exc
         # Same dtype out as in; it used to be cast to uint8, which zeroed a
         # [0, 1] float image and wrapped a 16-bit depth modulo 256.
+        if img.ndim == 3 and out.ndim == 2:  # OpenCV drops a single-channel axis
+            out = out[..., None]
         return out.astype(img.dtype, copy=False)
 
     def __repr__(self) -> str:
@@ -114,7 +116,8 @@ class Normalize:
     """Per-channel normalisation ``(x - mean) / std``.
 
     Expects float32 input (apply :class:`ToFloat` first). Defaults to ImageNet
-    statistics.
+    statistics. Takes an ``(H, W, 3)`` image, so it goes before :class:`ToCHW`
+    (a CHW image whose width is 3 cannot be told from an HWC one).
     """
 
     def __init__(
@@ -126,6 +129,11 @@ class Normalize:
         self.std = np.array(std, dtype=np.float32).reshape(1, 1, 3)
 
     def __call__(self, img: np.ndarray) -> np.ndarray:
+        if img.ndim != 3 or img.shape[-1] != self.mean.shape[-1]:
+            raise ValueError(
+                f"Normalize expects an (H, W, {self.mean.shape[-1]}) image, got "
+                f"shape {img.shape}; apply Normalize before ToCHW."
+            )
         return (img - self.mean) / self.std
 
     def __repr__(self) -> str:

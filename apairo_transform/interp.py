@@ -55,6 +55,9 @@ class Se3Interp(Interpolator):
 
     def __call__(self, t, t0, v0, t1, v1):
         a = (t - t0) / (t1 - t0)
+        out_dtype = np.result_type(v0, v1)  # an exact frame keeps its dtype too
+        if out_dtype.kind != "f":
+            out_dtype = np.dtype(np.float64)
         v0 = np.asarray(v0, dtype=np.float64)
         v1 = np.asarray(v1, dtype=np.float64)
         if v0.shape != v1.shape:
@@ -65,7 +68,7 @@ class Se3Interp(Interpolator):
         if v0.shape == (7,):
             trans = (1.0 - a) * v0[:3] + a * v1[:3]
             quat = _slerp(v0[3:], v1[3:], a)
-            return np.concatenate([trans, quat])
+            return np.concatenate([trans, quat]).astype(out_dtype, copy=False)
 
         if v0.shape == (4, 4):
             trans = (1.0 - a) * v0[:3, 3] + a * v1[:3, 3]
@@ -73,7 +76,7 @@ class Se3Interp(Interpolator):
             out = np.eye(4, dtype=np.float64)
             out[:3, :3] = _quat_to_rot(quat)
             out[:3, 3] = trans
-            return out
+            return out.astype(out_dtype, copy=False)
 
         raise ValueError(
             f"Se3Interp expects shape (7,) [tx ty tz qx qy qz qw] or (4, 4), "
