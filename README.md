@@ -193,6 +193,18 @@ ds = ds.transform(keep_in_range)
 
 `examples/compose.py` does this with a subsample as well.
 
+`StackByPose` has the same limit. The points of the anchor (the newest frame)
+come first in the stacked cloud, then those of each older frame, and a
+per-point `"labels"` channel is the anchor's own: it covers only the first
+points of the stack. Write the stack to its own channel, so that `lidar` and
+`labels` stay aligned and the stacked cloud sits beside them:
+
+```python
+ds = ds.window(size=5, reduce=StackByPose(output="lidar_acc"))
+# lidar and labels: the anchor frame, aligned
+# lidar_acc: the anchor's points first, then the older frames'
+```
+
 ### Label remapping
 
 ```python

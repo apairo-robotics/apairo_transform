@@ -47,6 +47,14 @@ class StackByPose:
     The returned sample carries the anchor's other channels and timestamp; only
     the ``output`` channel (default: ``lidar``) is rewritten.
 
+    The anchor's points come first in the stacked cloud, then those of each
+    older frame, newest to oldest. A per-point channel of the anchor (such as
+    ``labels``) is carried over unchanged, so it covers the anchor's points
+    only: the first ``len(anchor)`` points of the stack, not all of them. To
+    keep the stacked cloud and the labels aligned, write the stack to another
+    channel with ``output="lidar_acc"`` and leave ``lidar`` and ``labels`` as
+    they are.
+
     Args:
         lidar:        Channel holding the ``(N, D)`` scan (``D >= 3``, XYZ first).
         pose:         Channel holding the ego pose. Any layout accepted by
