@@ -18,8 +18,17 @@ def _holding(dtype: np.dtype, values) -> np.dtype:
     depending on the numpy version."""
     if dtype.kind not in "iu":
         return dtype
+    wanted = dtype
     for value in values:
         dtype = np.promote_types(dtype, np.min_scalar_type(int(value)))
+    if dtype.kind not in "iu":
+        # No integer type holds both (uint64 labels with -1): numpy would
+        # settle on float64 and round the ids above 2**53.
+        raise ValueError(
+            f"No integer type holds {wanted} labels and the value(s) "
+            f"{sorted(int(v) for v in values)}; use a value that fits {wanted}, "
+            f"or cast the labels to int64 first."
+        )
     return dtype
 
 

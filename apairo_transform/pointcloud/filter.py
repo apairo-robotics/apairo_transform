@@ -232,9 +232,11 @@ class TransformPoints:
         self._t = T[:3, 3].copy()
 
     def __call__(self, pc: np.ndarray) -> np.ndarray:
-        pc = np.asarray(pc, dtype=np.float64).copy()
+        pc = np.asarray(pc)
+        dtype = pc.dtype if pc.dtype.kind == "f" else np.dtype(np.float64)
+        pc = pc.astype(np.float64)  # a copy
         pc[:, :3] = pc[:, :3] @ self._R.T + self._t
-        return pc
+        return pc.astype(dtype, copy=False)
 
     def __repr__(self) -> str:
         return "TransformPoints()"

@@ -59,6 +59,15 @@ def to_torch_collate(batch: list[Sample]) -> dict[str, Any]:
     torch = _torch()
     if not batch:
         return {}
+    keys = set(batch[0].data)
+    for i, s in enumerate(batch[1:], start=1):
+        if set(s.data) != keys:
+            raise ValueError(
+                f"Samples of a batch must share their channels: sample 0 has "
+                f"{sorted(keys)}, sample {i} has {sorted(s.data)} (differing: "
+                f"{sorted(keys ^ set(s.data))}). Use ds.synchronize() so every "
+                f"sample carries the same channels."
+            )
     out: dict[str, Any] = {}
     for key in batch[0].data:
         tensors = [torch.as_tensor(np.asarray(s.data[key])) for s in batch]

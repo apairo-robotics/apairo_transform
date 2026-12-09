@@ -12,8 +12,8 @@ Supported datasets: rellis, semantic_kitti.
 
 Usage::
 
-    python examples/augmentation.py /data/RELLIS/00000
-    python examples/augmentation.py /data/sequences/00 --dataset semantic_kitti \\
+    python examples/augmentation.py /data/RELLIS
+    python examples/augmentation.py /data/semantic_kitti --dataset semantic_kitti \\
         --max-range 50.0 --rotation-axis so3
 """
 
@@ -46,7 +46,7 @@ def main() -> None:
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    p.add_argument("seq_dir", help="Sequence directory.")
+    p.add_argument("root", help="Dataset root (the folder that contains Rellis-3D/ or sequences/).")
     p.add_argument("--dataset", choices=DATASETS, default="rellis")
     p.add_argument("--lidar-key", default="lidar")
     p.add_argument("--max-range", type=float, default=50.0)
@@ -65,23 +65,26 @@ def main() -> None:
     dataset_cls = DATASETS[args.dataset]
 
     # Raw dataset — no transforms yet
-    ds_raw = dataset_cls(args.seq_dir, keys=[args.lidar_key])
+    ds_raw = dataset_cls(args.root, keys=[args.lidar_key])
 
     # Augmented dataset
-    ds_aug = dataset_cls(args.seq_dir, keys=[args.lidar_key])
+    ds_aug = dataset_cls(args.root, keys=[args.lidar_key])
+    # One seed per transformation: two transformations built with the same
+    # seed draw the same numbers, which would tie rotation, flip, scale...
+    seeds = np.random.SeedSequence(args.seed).generate_state(6)
     aug = Compose([
         RangeFilter(max=args.max_range),
-        RandomRotation(axis=args.rotation_axis, seed=args.seed),
-        RandomFlip(axis="x", p=0.5, seed=args.seed),
-        RandomScale(range=(0.95, 1.05), seed=args.seed),
-        RandomTranslation(sigma=0.2, seed=args.seed),
-        GaussianNoise(sigma=0.01, seed=args.seed),
-        RandomPointDrop(p=args.drop_p, seed=args.seed),
+        RandomRotation(axis=args.rotation_axis, seed=int(seeds[0])),
+        RandomFlip(axis="x", p=0.5, seed=int(seeds[1])),
+        RandomScale(range=(0.95, 1.05), seed=int(seeds[2])),
+        RandomTranslation(sigma=0.2, seed=int(seeds[3])),
+        GaussianNoise(sigma=0.01, seed=int(seeds[4])),
+        RandomPointDrop(p=args.drop_p, seed=int(seeds[5])),
     ])
     ds_aug = ds_aug.transform(args.lidar_key, aug)
 
     print(f"Dataset   : {dataset_cls.__name__}")
-    print(f"Sequence  : {args.seq_dir}")
+    print(f"Root      : {args.root}")
     print(f"Pipeline  : {aug}")
     print()
     print(f"{'frame':<8} {'pts_raw':>8} {'pts_aug':>8}  {'centroid_raw (x,y,z)':>24}  {'centroid_aug (x,y,z)':>24}")
