@@ -55,7 +55,7 @@ class Se3Interp(Interpolator):
 
     def __call__(self, t, t0, v0, t1, v1):
         a = (t - t0) / (t1 - t0)
-        out_dtype = np.result_type(v0, v1)  # an exact frame keeps its dtype too
+        out_dtype = np.result_type(np.asarray(v0), np.asarray(v1))  # an exact frame keeps its dtype too
         if out_dtype.kind != "f":
             out_dtype = np.dtype(np.float64)
         v0 = np.asarray(v0, dtype=np.float64)
