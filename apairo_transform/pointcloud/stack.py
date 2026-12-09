@@ -99,6 +99,16 @@ class StackByPose:
         anchor_pose = as_single_4x4(_to_4x4(anchor.data[self._pose]), self._pose)
         inv_anchor = invert_rigid(anchor_pose)  # T_anchor_from_world
 
+        for i, sample in enumerate(samples):
+            for key in (self._lidar, self._pose):
+                if key not in sample.data:
+                    raise ValueError(
+                        f"StackByPose needs channel {key!r} on every sample of "
+                        f"the window, but sample {i} only has "
+                        f"{sorted(sample.data)}. Use ds.synchronize() so every "
+                        f"sample carries both."
+                    )
+
         clouds: list[np.ndarray] = []
         n = len(samples)
         for k, sample in enumerate(reversed(samples)):  # k = strides back from anchor
