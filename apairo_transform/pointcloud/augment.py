@@ -1,7 +1,8 @@
 """Stochastic point-cloud augmentations for training data pipelines.
 
 All augmentations operate on ``(N, D)`` float arrays and touch only the
-first three columns (xyz).  Intensity and other channels are preserved.
+first three columns (xyz).  Intensity and other channels are preserved, and so
+is the float dtype (an integer cloud comes out float64).
 
 Typical usage::
 
@@ -24,6 +25,7 @@ from typing import Literal, Optional, Tuple
 
 import numpy as np
 
+from apairo_transform._dtype import float_dtype
 from apairo_transform._random import Rng
 
 
@@ -61,7 +63,7 @@ class RandomRotation:
         self._rng = Rng(seed)
 
     def __call__(self, pc: np.ndarray) -> np.ndarray:
-        pc = np.array(pc, copy=True)
+        pc = _float_copy(pc)
         R = self._sample_rotation()
         pc[:, :3] = pc[:, :3] @ R.T
         return pc
@@ -140,7 +142,7 @@ class RandomScale:
         self._rng = Rng(seed)
 
     def __call__(self, pc: np.ndarray) -> np.ndarray:
-        pc = np.array(pc, copy=True)
+        pc = _float_copy(pc)
         scale = self._rng.uniform(self._lo, self._hi)
         pc[:, :3] *= scale
         return pc
@@ -167,7 +169,7 @@ class RandomTranslation:
         self._rng = Rng(seed)
 
     def __call__(self, pc: np.ndarray) -> np.ndarray:
-        pc = np.array(pc, copy=True)
+        pc = _float_copy(pc)
         shift = self._rng.normal(0.0, self._sigma, size=3)
         pc[:, :3] += shift
         return pc
@@ -196,7 +198,7 @@ class GaussianNoise:
         self._rng = Rng(seed)
 
     def __call__(self, pc: np.ndarray) -> np.ndarray:
-        pc = np.array(pc, copy=True)
+        pc = _float_copy(pc)
         pc[:, :3] += self._rng.normal(0.0, self._sigma, size=(len(pc), 3))
         return pc
 
@@ -230,6 +232,11 @@ class RandomPointDrop:
 
     def __repr__(self) -> str:
         return f"RandomPointDrop(p={self._p})"
+
+
+def _float_copy(pc: np.ndarray) -> np.ndarray:
+    pc = np.asarray(pc)
+    return pc.astype(float_dtype(pc))  # astype copies
 
 
 # ── rotation helpers ──────────────────────────────────────────────────────────

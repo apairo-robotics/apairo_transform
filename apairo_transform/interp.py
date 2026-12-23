@@ -24,6 +24,8 @@ import numpy as np
 
 from apairo import Interpolator
 
+from apairo_transform._dtype import float_dtype
+
 
 class LinearInterp(Interpolator):
     """Linear interpolation between the two bracketing event values.
@@ -31,11 +33,16 @@ class LinearInterp(Interpolator):
     Works on any array shape that supports scalar blending (commands,
     velocities, IMU readings, scalar signals).  Do **not** use on rotations
     or quaternions -- use :class:`Se3Interp` instead.
+
+    The result has the float dtype of the two values, float64 for integers.
     """
 
     def __call__(self, t, t0, v0, t1, v1):
         a = (t - t0) / (t1 - t0)
-        return (1.0 - a) * np.asarray(v0) + a * np.asarray(v1)
+        v0, v1 = np.asarray(v0), np.asarray(v1)
+        work = np.result_type(v0, v1, np.float64)
+        out = (1.0 - a) * v0.astype(work) + a * v1.astype(work)
+        return out.astype(float_dtype(v0, v1), copy=False)
 
     def __repr__(self) -> str:
         return "LinearInterp()"
@@ -55,6 +62,7 @@ class Se3Interp(Interpolator):
 
     def __call__(self, t, t0, v0, t1, v1):
         a = (t - t0) / (t1 - t0)
+        out_dtype = float_dtype(np.asarray(v0), np.asarray(v1))  # an exact frame keeps its dtype too
         v0 = np.asarray(v0, dtype=np.float64)
         v1 = np.asarray(v1, dtype=np.float64)
         if v0.shape != v1.shape:
@@ -65,7 +73,7 @@ class Se3Interp(Interpolator):
         if v0.shape == (7,):
             trans = (1.0 - a) * v0[:3] + a * v1[:3]
             quat = _slerp(v0[3:], v1[3:], a)
-            return np.concatenate([trans, quat])
+            return np.concatenate([trans, quat]).astype(out_dtype, copy=False)
 
         if v0.shape == (4, 4):
             trans = (1.0 - a) * v0[:3, 3] + a * v1[:3, 3]
@@ -73,11 +81,12 @@ class Se3Interp(Interpolator):
             out = np.eye(4, dtype=np.float64)
             out[:3, :3] = _quat_to_rot(quat)
             out[:3, 3] = trans
-            return out
+            return out.astype(out_dtype, copy=False)
 
         raise ValueError(
             f"Se3Interp expects shape (7,) [tx ty tz qx qy qz qw] or (4, 4), "
-            f"got {v0.shape}"
+            f"got {v0.shape}; select or reshape the pose columns first "
+            f"(e.g. a GNSS row of 11 values is not a pose)"
         )
 
     def __repr__(self) -> str:
@@ -89,10 +98,10 @@ class Se3Interp(Interpolator):
 def _slerp(q0: np.ndarray, q1: np.ndarray, a: float) -> np.ndarray:
     """Shortest-path spherical interpolation between two unit quaternions."""
     n0, n1 = float(np.linalg.norm(q0)), float(np.linalg.norm(q1))
-    if not (n0 > 0 and n1 > 0):
+    if not (np.isfinite(n0) and np.isfinite(n1) and n0 > 0 and n1 > 0):
         raise ValueError(
-            f"Cannot interpolate a quaternion of norm {min(n0, n1)}: not a "
-            f"rotation (an uninitialised pose?)."
+            f"Cannot interpolate a quaternion of norm {n0 if not (np.isfinite(n0) and n0 > 0) else n1}: "
+            f"not a rotation (zero or non-finite, an uninitialised pose?)."
         )
     q0 = q0 / n0
     q1 = q1 / n1

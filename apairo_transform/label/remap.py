@@ -16,10 +16,21 @@ def _holding(dtype: np.dtype, values) -> np.dtype:
     """*dtype*, widened if needed to hold every integer in *values*. A value
     that does not fit used to wrap (300 written as 44 in uint8) or raise,
     depending on the numpy version."""
+    if dtype.kind == "b":  # True/False hold no class id
+        dtype = np.dtype(np.uint8)
     if dtype.kind not in "iu":
         return dtype
+    wanted = dtype
     for value in values:
         dtype = np.promote_types(dtype, np.min_scalar_type(int(value)))
+    if dtype.kind not in "iu":
+        # No integer type holds both (uint64 labels with -1): numpy would
+        # settle on float64 and round the ids above 2**53.
+        raise ValueError(
+            f"No integer type holds {wanted} labels and the value(s) "
+            f"{sorted(int(v) for v in values)}; use a value that fits {wanted}, "
+            f"or cast the labels to int64 first."
+        )
     return dtype
 
 
@@ -30,7 +41,8 @@ class RemapLabels:
 
     The result keeps the labels' integer type when it holds every target
     value and ``default``; otherwise it is the next type that does (uint8
-    labels remapped to ids above 255 come out uint16).
+    labels remapped to ids above 255 come out uint16). Bool labels count as
+    uint8.
 
     Args:
         mapping:       ``{old_id: new_id}`` mapping applied element-wise.

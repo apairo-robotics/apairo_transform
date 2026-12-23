@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from apairo_transform._dtype import float_dtype
+
 
 class PoseTo4x4:
     """Convert a pose array to a stack of 4x4 homogeneous matrices.
@@ -107,10 +109,12 @@ def invert_rigid(T: np.ndarray) -> np.ndarray:
 
 
 def apply_rigid(scan: np.ndarray, T: np.ndarray) -> np.ndarray:
-    """Apply 4x4 ``T`` to the XYZ columns (first three), preserving extra cols/dtype."""
+    """Apply 4x4 ``T`` to the XYZ columns (first three), preserving extra cols.
+
+    The dtype is the scan's, float64 for an integer scan."""
     out = scan.astype(np.float64, copy=True)
     out[:, :3] = out[:, :3] @ T[:3, :3].T + T[:3, 3]
-    return out.astype(scan.dtype, copy=False)
+    return out.astype(float_dtype(scan), copy=False)
 
 
 def as_single_4x4(pose: np.ndarray, key: str) -> np.ndarray:

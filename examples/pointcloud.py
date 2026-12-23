@@ -9,8 +9,8 @@ Supported datasets: rellis, semantic_kitti.
 
 Usage::
 
-    python examples/pointcloud.py /data/RELLIS/00000
-    python examples/pointcloud.py /data/sequences/00 --dataset semantic_kitti \\
+    python examples/pointcloud.py /data/RELLIS
+    python examples/pointcloud.py /data/semantic_kitti --dataset semantic_kitti \\
         --max-range 50.0 --n-points 8192
 """
 
@@ -34,7 +34,7 @@ def main() -> None:
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    p.add_argument("seq_dir", help="Sequence directory.")
+    p.add_argument("root", help="Dataset root (the folder that contains Rellis-3D/ or sequences/).")
     p.add_argument("--dataset", choices=DATASETS, default="rellis")
     p.add_argument("--lidar-key", default="lidar")
     p.add_argument("--max-range", type=float, default=50.0,
@@ -46,14 +46,14 @@ def main() -> None:
     args = p.parse_args()
 
     dataset_cls = DATASETS[args.dataset]
-    ds = dataset_cls(args.seq_dir, keys=[args.lidar_key])
+    ds = dataset_cls(args.root, keys=[args.lidar_key])
 
     ds = ds.transform(args.lidar_key, RangeFilter(max=args.max_range))
     ds = ds.transform(args.lidar_key, RandomSubsample(args.n_points))
     ds = ds.transform(args.lidar_key, ShufflePoints())
 
     print(f"Dataset  : {dataset_cls.__name__}")
-    print(f"Sequence : {args.seq_dir}")
+    print(f"Root     : {args.root}")
     print(f"Frames   : {len(ds)}")
     print(f"Pipeline : RangeFilter(max={args.max_range}) → RandomSubsample({args.n_points}) → ShufflePoints()")
     print()

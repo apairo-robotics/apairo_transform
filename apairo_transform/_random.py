@@ -41,6 +41,9 @@ class Rng:
             with the worker's own, so workers and epochs differ while a run
             with ``torch.manual_seed`` set is reproducible end to end.
 
+    Two transforms built with the same seed draw the same numbers; give each
+    random transform of a pipeline its own seed.
+
     It forwards the generator's methods (``uniform``, ``normal``, ``random``,
     ``choice``, ``permutation``...).
     """

@@ -18,6 +18,7 @@ from typing import Literal, Optional
 
 import numpy as np
 
+from apairo_transform._dtype import float_dtype
 from apairo_transform._random import Rng
 
 _Reduction = Literal["centroid", "first", "random"]
@@ -28,7 +29,8 @@ class VoxelDownsample:
 
     Partitions the point cloud into a regular grid of cubic voxels and retains
     exactly one representative point per occupied voxel.  All input channels
-    (xyz + intensity / timestamp / …) are preserved in the output.
+    (xyz + intensity / timestamp / …) are preserved in the output, in the float
+    dtype of the input (float64 for an integer cloud).
 
     Args:
         voxel_size: Edge length of each cubic voxel cell (metres).
@@ -64,7 +66,9 @@ class VoxelDownsample:
         self._rng = Rng(seed)  # used by reduction="random"
 
     def __call__(self, pc: np.ndarray) -> np.ndarray:
-        pc = np.asarray(pc, dtype=np.float64)
+        pc = np.asarray(pc)
+        dtype = float_dtype(pc)
+        pc = pc.astype(np.float64)
         if pc.ndim != 2 or pc.shape[1] < 3:
             raise ValueError(f"Point cloud must be (N, D>=3), got {pc.shape}")
         # A return without a position (NaN or inf xyz) belongs to no voxel: it
@@ -76,9 +80,15 @@ class VoxelDownsample:
             pc = pc[keep]
 
         if len(pc) == 0:
-            return pc
+            return pc.astype(dtype)
 
-        coords   = np.floor(pc[:, :3] / self._voxel_size).astype(np.int32)
+        cells = np.floor(pc[:, :3] / self._voxel_size)
+        if np.abs(cells).max() >= 2**62:
+            raise ValueError(
+                f"Points too far for voxel_size={self._voxel_size}: a voxel "
+                f"index would not fit in 64 bits. Use a larger voxel_size."
+            )
+        coords   = cells.astype(np.int64)
         _, inverse = np.unique(coords, axis=0, return_inverse=True)
         n_voxels = int(inverse.max()) + 1
 
@@ -88,7 +98,7 @@ class VoxelDownsample:
             np.add.at(out, inverse, pc)
             np.add.at(counts, inverse, 1)
             out /= counts[:, None]
-            return out
+            return out.astype(dtype)
 
         if self._reduction == "first":
             out = np.empty((n_voxels, pc.shape[1]), dtype=np.float64)
@@ -96,13 +106,13 @@ class VoxelDownsample:
             out_first = np.empty_like(out)
             for i in range(len(pc) - 1, -1, -1):
                 out_first[inverse[i]] = pc[i]
-            return out_first
+            return out_first.astype(dtype)
 
         # random
         chosen = np.empty(n_voxels, dtype=np.int64)
         perm   = self._rng.permutation(len(pc))
         chosen[inverse[perm]] = perm
-        return pc[chosen]
+        return pc[chosen].astype(dtype)
 
     def __repr__(self) -> str:
         return (
@@ -118,7 +128,7 @@ class VoxelToCoords:
     returns an ``(N, 3)`` int32 array of grid indices, suitable as the
     ``coords`` input for sparse tensor libraries such as torchsparse.
 
-    The quantization is::
+    The quantization, computed in float64, is::
 
         coords = floor(xyz / voxel_size).astype(int32)
 
@@ -140,7 +150,19 @@ class VoxelToCoords:
 
     def __call__(self, pc: np.ndarray) -> np.ndarray:
         pc = np.asarray(pc)
-        return np.floor(pc[:, :3] / self._voxel_size).astype(np.int32)
+        # In float64, as VoxelDownsample bins: float32(0.7) / 0.1 is 7 in float32.
+        q = np.floor(pc[:, :3].astype(np.float64) / self._voxel_size)
+        info = np.iinfo(np.int32)
+        with np.errstate(invalid="ignore"):
+            bad = ~(np.isfinite(q) & (q >= info.min) & (q <= info.max))
+        n_bad = int(bad.any(axis=1).sum())
+        if n_bad:
+            raise ValueError(
+                f"{n_bad} point(s) have a position that is not finite or does "
+                f"not fit an int32 grid index at voxel_size={self._voxel_size}; "
+                f"drop them first (VoxelDownsample does)."
+            )
+        return q.astype(np.int32)
 
     def __repr__(self) -> str:
         return f"VoxelToCoords(voxel_size={self._voxel_size})"
