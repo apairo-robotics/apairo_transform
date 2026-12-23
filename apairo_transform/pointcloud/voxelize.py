@@ -18,6 +18,7 @@ from typing import Literal, Optional
 
 import numpy as np
 
+from apairo_transform._dtype import float_dtype
 from apairo_transform._random import Rng
 
 _Reduction = Literal["centroid", "first", "random"]
@@ -28,7 +29,8 @@ class VoxelDownsample:
 
     Partitions the point cloud into a regular grid of cubic voxels and retains
     exactly one representative point per occupied voxel.  All input channels
-    (xyz + intensity / timestamp / …) are preserved in the output.
+    (xyz + intensity / timestamp / …) are preserved in the output, in the float
+    dtype of the input (float64 for an integer cloud).
 
     Args:
         voxel_size: Edge length of each cubic voxel cell (metres).
@@ -65,7 +67,7 @@ class VoxelDownsample:
 
     def __call__(self, pc: np.ndarray) -> np.ndarray:
         pc = np.asarray(pc)
-        dtype = pc.dtype if pc.dtype.kind == "f" else np.dtype(np.float64)
+        dtype = float_dtype(pc)
         pc = pc.astype(np.float64)
         if pc.ndim != 2 or pc.shape[1] < 3:
             raise ValueError(f"Point cloud must be (N, D>=3), got {pc.shape}")
@@ -126,7 +128,7 @@ class VoxelToCoords:
     returns an ``(N, 3)`` int32 array of grid indices, suitable as the
     ``coords`` input for sparse tensor libraries such as torchsparse.
 
-    The quantization is::
+    The quantization, computed in float64, is::
 
         coords = floor(xyz / voxel_size).astype(int32)
 
@@ -148,7 +150,8 @@ class VoxelToCoords:
 
     def __call__(self, pc: np.ndarray) -> np.ndarray:
         pc = np.asarray(pc)
-        q = np.floor(pc[:, :3] / self._voxel_size)
+        # In float64, as VoxelDownsample bins: float32(0.7) / 0.1 is 7 in float32.
+        q = np.floor(pc[:, :3].astype(np.float64) / self._voxel_size)
         info = np.iinfo(np.int32)
         with np.errstate(invalid="ignore"):
             bad = ~(np.isfinite(q) & (q >= info.min) & (q <= info.max))

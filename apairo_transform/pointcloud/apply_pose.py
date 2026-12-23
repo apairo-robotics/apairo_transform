@@ -22,6 +22,7 @@ from typing import Optional
 import numpy as np
 from apairo import Sample
 
+from apairo_transform._dtype import float_dtype, warn_if_coarse
 from apairo_transform.pose.matrix import (
     PoseTo4x4,
     apply_rigid as _apply_rigid,
@@ -37,8 +38,11 @@ class ApplyPose:
     The pose is interpreted as ``T_world_from_ego`` -- the transform mapping a
     point from the ego frame to the shared world frame (the usual odometry /
     SLAM convention). Only the XYZ columns (first three) are moved; any extra
-    columns (intensity, ...) ride along untouched, and the scan's dtype is
-    preserved.
+    columns (intensity, ...) ride along untouched. The result has the scan's
+    float dtype (float64 for an integer scan). With poses in map coordinates
+    (UTM), cast a float32 scan first, ``ds.transform(lidar,
+    CastTo(np.float64))``: float32 has a step of 0.5 m there, and a warning
+    says so.
 
     .. note::
         The scan and the pose are assumed to live on the **same TF frame**: the
@@ -90,6 +94,7 @@ class ApplyPose:
 
         scan = np.asarray(data[self._lidar])
         pose = _as_single_4x4(_to_4x4(data[self._pose]), self._pose)
+        warn_if_coarse(float_dtype(scan), pose[:3, 3], "ApplyPose")
         data[self._output] = _apply_rigid(scan, pose)  # ego -> world
         return sample
 

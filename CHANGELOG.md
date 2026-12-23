@@ -27,9 +27,31 @@ reproduction.
 - `TransformPoints` and `VoxelDownsample` (all reductions, empty result
   included) keep a float32/float16 input dtype instead of returning float64;
   integer clouds still come out float64.
+  **Changed for map coordinates:** 0.3.1 returned float64 from
+  `TransformPoints`, so a float32 cloud moved to UTM kept its centimetres; it
+  now needs `CastTo(np.float64)` first (see the next section).
 - `to_torch_collate` raises a `ValueError` naming the differing channels when
   samples of a batch do not carry the same ones, instead of dropping a channel
   or raising a bare `KeyError`.
+
+Found by the review of 2026-12-23:
+
+- One dtype rule over the package: steps compute in float64 and return the
+  float dtype they were given, float64 for integers; it never depends on the
+  values (README, *Point cloud — dtypes*).
+  - `VoxelToCoords` divides in float64. On a float32 cloud it could give the
+    neighbouring voxel (0.7 at 0.1 m: 7 instead of 6), merging voxels that
+    `VoxelDownsample` had kept apart.
+  - `TransformPoints` and `ApplyPose` warn when they send a float32 cloud more
+    than 16 km away, where float32 rounds positions by over a millimetre (0.5 m
+    at a UTM northing). `CastTo(np.float64)` before them keeps the precision.
+  - `ApplyPose`, `StackByPose`, `AccumulateFrames` and `RandomRotation` return
+    float64 for an integer cloud instead of truncating the moved points;
+    `RandomScale`, `RandomTranslation` and `GaussianNoise` accept one instead
+    of raising.
+  - `LinearInterp` returns the float dtype of its inputs, like `Se3Interp`.
+- `RemapLabels` and `MaskLabels` on a bool channel return integer labels
+  instead of turning every non-zero target into True.
 
 ### Documentation
 

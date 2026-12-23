@@ -24,6 +24,8 @@ import numpy as np
 
 from apairo import Interpolator
 
+from apairo_transform._dtype import float_dtype
+
 
 class LinearInterp(Interpolator):
     """Linear interpolation between the two bracketing event values.
@@ -31,11 +33,16 @@ class LinearInterp(Interpolator):
     Works on any array shape that supports scalar blending (commands,
     velocities, IMU readings, scalar signals).  Do **not** use on rotations
     or quaternions -- use :class:`Se3Interp` instead.
+
+    The result has the float dtype of the two values, float64 for integers.
     """
 
     def __call__(self, t, t0, v0, t1, v1):
         a = (t - t0) / (t1 - t0)
-        return (1.0 - a) * np.asarray(v0) + a * np.asarray(v1)
+        v0, v1 = np.asarray(v0), np.asarray(v1)
+        work = np.result_type(v0, v1, np.float64)
+        out = (1.0 - a) * v0.astype(work) + a * v1.astype(work)
+        return out.astype(float_dtype(v0, v1), copy=False)
 
     def __repr__(self) -> str:
         return "LinearInterp()"
@@ -55,9 +62,7 @@ class Se3Interp(Interpolator):
 
     def __call__(self, t, t0, v0, t1, v1):
         a = (t - t0) / (t1 - t0)
-        out_dtype = np.result_type(np.asarray(v0), np.asarray(v1))  # an exact frame keeps its dtype too
-        if out_dtype.kind != "f":
-            out_dtype = np.dtype(np.float64)
+        out_dtype = float_dtype(np.asarray(v0), np.asarray(v1))  # an exact frame keeps its dtype too
         v0 = np.asarray(v0, dtype=np.float64)
         v1 = np.asarray(v1, dtype=np.float64)
         if v0.shape != v1.shape:

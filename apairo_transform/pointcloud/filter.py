@@ -12,7 +12,9 @@ from typing import Callable, Optional
 
 import numpy as np
 
+from apairo_transform._dtype import float_dtype, warn_if_coarse
 from apairo_transform._random import Rng
+
 
 def _l2_norm(pc: np.ndarray) -> np.ndarray:
     """Default norm: L2 / Euclidean distance on the XYZ columns.
@@ -220,6 +222,11 @@ class TransformPoints:
     For per-frame dynamic poses use a ``sample_transform`` that reads the pose
     key from the sample directly.
 
+    Computed in float64 and returned in the cloud's float dtype (float64 for an
+    integer cloud). To move a float32 cloud to map coordinates (UTM), cast it
+    first with ``CastTo(np.float64)``: float32 has a step of 0.5 m there, and a
+    warning says so.
+
     Args:
         T: A ``(4, 4)`` homogeneous transformation matrix (float64).
     """
@@ -233,7 +240,8 @@ class TransformPoints:
 
     def __call__(self, pc: np.ndarray) -> np.ndarray:
         pc = np.asarray(pc)
-        dtype = pc.dtype if pc.dtype.kind == "f" else np.dtype(np.float64)
+        dtype = float_dtype(pc)
+        warn_if_coarse(dtype, self._t, "TransformPoints")
         pc = pc.astype(np.float64)  # a copy
         pc[:, :3] = pc[:, :3] @ self._R.T + self._t
         return pc.astype(dtype, copy=False)

@@ -56,6 +56,26 @@ On an asynchronous dataset, synchronize the scan and the pose first
 > with `ds.window(size=5, stride=1, reduce=StackByPose(lidar, pose))`: same
 > cloud, no state. It will be removed in a later release.
 
+### Point cloud — dtypes
+
+Every step computes in float64 and returns the float dtype it was given:
+float32 in, float32 out. An integer cloud comes out float64 from the steps that
+compute (a step that only selects or mirrors points returns the dtype it was
+given). The output dtype never depends on the values.
+
+float32 has a step of 0.5 m at a UTM northing (5 000 km), so a float32 cloud
+sent to map coordinates loses its centimetres; `TransformPoints` and `ApplyPose`
+warn when the translation passes 16 km. To keep them, cast the cloud first:
+
+```python
+from apairo_transform import ApplyPose, CastTo
+
+ds = ds.transform("lidar", CastTo(np.float64), in_place=False)
+ds = ds.transform(ApplyPose(lidar="lidar", pose="pose"), in_place=False)
+```
+
+`StackByPose` stays near the anchor frame and needs no cast.
+
 ### Point cloud — augmentation
 
 | Class | Description |
